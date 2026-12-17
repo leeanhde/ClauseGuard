@@ -1,0 +1,6 @@
+{
+  "name": "ClauseGuard",
+  "description": "Zero-retention AI Commercial Risk & Deal-Terms Scanner for Freelancers and Independent Contractors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
