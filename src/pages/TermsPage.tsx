@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { SITE_CONFIG } from '../config/site.ts';
 
 export function TermsPage() {
   useEffect(() => {
@@ -16,12 +17,12 @@ export function TermsPage() {
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Terms of Service</h1>
           <p className="text-sm text-slate-600 leading-relaxed">
             These Terms of Service (&ldquo;Terms&rdquo;) govern your access to and use of{' '}
-            <strong>ClauseGuard</strong> (https://clauseguard.com), operated by{' '}
-            <strong>[Your Full Legal Name]</strong>, an Independent Individual Developer based in
-            Vietnam (&ldquo;Operator&rdquo;, &ldquo;we&rdquo;, or &ldquo;us&rdquo;). Support
-            inquiries may be directed to{' '}
-            <a href="mailto:support@clauseguard.com" className="text-emerald-700 underline">
-              support@clauseguard.com
+            <strong>{SITE_CONFIG.brandName}</strong> ({SITE_CONFIG.domain}), operated by{' '}
+            <strong>{SITE_CONFIG.operatorLegalName}</strong>, an Independent Individual Developer
+            based in {SITE_CONFIG.operatorCountry} (&ldquo;Operator&rdquo;, &ldquo;we&rdquo;, or
+            &ldquo;us&rdquo;). Support inquiries may be directed to{' '}
+            <a href={`mailto:${SITE_CONFIG.supportEmail}`} className="text-emerald-700 underline">
+              {SITE_CONFIG.supportEmail}
             </a>
             .
           </p>

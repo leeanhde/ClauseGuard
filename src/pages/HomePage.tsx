@@ -260,10 +260,10 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
           </div>
 
           <Link
-            to="/clauses/uncapped-liability-freelance-contract"
+            to="/clauses"
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap"
           >
-            <span>Read: Uncapped Liability Redline Guide</span>
+            <span>Browse All 24 Clause Guides</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </div>

@@ -10,10 +10,18 @@ import {
   activatePolarLicenseKey,
   isPolarConfigured,
 } from './polar.ts';
+import { SlidingWindowRateLimiter } from './rateLimit.ts';
+import { verifyPolarWebhookSignature } from './polarWebhook.ts';
+import { ALL_CLAUSE_SLUGS } from '../src/data/clauseSlugs.ts';
 import type { LockedTeaser, ScanApiResponse, UnlockApiResponse } from '../shared/types.ts';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const MAX_TEXT_LENGTH = 250_000;
+const DEFAULT_SCAN_LIMIT = process.env.NODE_ENV === 'production' ? 20 : 120;
+const SCAN_LIMIT_PER_HOUR = Math.max(
+  1,
+  Number.parseInt(process.env.SCAN_RATE_LIMIT_PER_HOUR || '', 10) || DEFAULT_SCAN_LIMIT
+);
 
 // Strictly RAM-only upload handling — never writes uploaded files to disk
 const upload = multer({
@@ -102,6 +110,97 @@ export function createApiApp(): express.Express {
     })
   );
 
+  const scanRateLimiter = new SlidingWindowRateLimiter({
+    maxRequests: SCAN_LIMIT_PER_HOUR,
+    windowMs: 60 * 60 * 1000, // 1 hour
+  });
+
+  const resolvePublicBaseUrl = (req: Request): string => {
+    const configured =
+      process.env.FRONTEND_ORIGIN?.trim() ||
+      (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+        ? process.env.APP_URL.trim()
+        : '');
+    if (configured) {
+      return configured.replace(/\/$/, '');
+    }
+    return `${req.protocol}://${req.get('host')}`;
+  };
+
+  // Dynamic robots.txt for search engines
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    res
+      .type('text/plain; charset=utf-8')
+      .set('Cache-Control', 'public, max-age=3600')
+      .send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${baseUrl}/sitemap.xml\n`);
+  });
+
+  // Dynamic XML sitemap covering core routes + all 24 pSEO clause guides
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    const today = new Date().toISOString().slice(0, 10);
+    const staticRoutes = [
+      { path: '/', priority: '1.0', changefreq: 'weekly' },
+      { path: '/clauses', priority: '0.9', changefreq: 'weekly' },
+      { path: '/terms', priority: '0.3', changefreq: 'monthly' },
+      { path: '/privacy', priority: '0.3', changefreq: 'monthly' },
+      { path: '/refund', priority: '0.3', changefreq: 'monthly' },
+    ];
+    const clauseRoutes = ALL_CLAUSE_SLUGS.map((slug) => ({
+      path: `/clauses/${slug}`,
+      priority: '0.8',
+      changefreq: 'monthly',
+    }));
+
+    const urls = [...staticRoutes, ...clauseRoutes]
+      .map(
+        (entry) =>
+          `  <url>\n    <loc>${baseUrl}${entry.path}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
+      )
+      .join('\n');
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+    res.type('application/xml; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(xml);
+  });
+
+  // Polar.sh Standard Webhooks endpoint — mounted with express.raw BEFORE express.json()
+  // so HMAC-SHA256 verification hashes the exact raw payload bytes.
+  app.post(
+    '/api/webhooks/polar',
+    express.raw({ type: 'application/json', limit: '1mb' }),
+    (req: Request, res: Response) => {
+      const rawBody = Buffer.isBuffer(req.body)
+        ? req.body
+        : typeof req.body === 'string'
+          ? Buffer.from(req.body, 'utf8')
+          : Buffer.from('');
+
+      const verification = verifyPolarWebhookSignature({
+        rawBody,
+        webhookId: req.header('webhook-id'),
+        webhookTimestamp: req.header('webhook-timestamp'),
+        webhookSignature: req.header('webhook-signature'),
+        secret: process.env.POLAR_WEBHOOK_SECRET?.trim(),
+      });
+
+      if (!verification.valid) {
+        res.status(401).json({ error: verification.reason || 'Invalid webhook signature.' });
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(rawBody.toString('utf8')) as { type?: string };
+        const eventType = typeof parsed?.type === 'string' ? parsed.type : 'unknown';
+        // Stateless zero-retention architecture: log event type only (never PII or customer emails)
+        console.info(`[ClauseGuard] Verified Polar webhook event: ${eventType}`);
+        res.status(200).json({ received: true, event_type: eventType });
+      } catch {
+        res.status(400).json({ error: 'Invalid JSON payload in verified webhook.' });
+      }
+    }
+  );
+
   app.use('/api', express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -138,6 +237,18 @@ export function createApiApp(): express.Express {
     },
     async (req: Request, res: Response) => {
       try {
+        const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+        const rateDecision = scanRateLimiter.check(clientIp);
+        if (!rateDecision.allowed) {
+          res.set('Retry-After', String(rateDecision.retryAfterSeconds));
+          res.status(429).json({
+            error: `Too many scan requests from this IP. Please retry in ${Math.ceil(
+              rateDecision.retryAfterSeconds / 60
+            )} minute(s).`,
+          });
+          return;
+        }
+
         const turnstileToken =
           typeof req.body?.turnstileToken === 'string' ? req.body.turnstileToken : undefined;
 
@@ -271,11 +382,16 @@ export function createApiApp(): express.Express {
           message =
             'Your Gemini API prepayment credits are depleted (HTTP 402). Top up billing at https://aistudio.google.com/projects or select a funded API key in Settings > Secrets, then retry.';
           console.warn('[ClauseGuard] /api/scan upstream billing required (402).');
-        } else if (rawMessage.includes('403') || rawMessage.includes('API_KEY_INVALID')) {
-          status = 403;
+        } else if (
+          rawMessage.includes('401') ||
+          rawMessage.includes('403') ||
+          rawMessage.includes('API_KEY_INVALID') ||
+          rawMessage.includes('UNAUTHENTICATED')
+        ) {
+          status = rawMessage.includes('401') ? 401 : 403;
           message =
-            'Gemini API key was rejected (invalid or missing permissions). Please check your API key in Settings > Secrets.';
-          console.warn('[ClauseGuard] /api/scan upstream auth error (403).');
+            'Gemini API key was rejected (HTTP 401/403). Please verify your GEMINI_API_KEY in Settings > Secrets (valid Google AI Studio keys start with "AIza...").';
+          console.warn(`[ClauseGuard] /api/scan upstream auth error (${status}).`);
         } else if (rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
           status = 429;
           message =

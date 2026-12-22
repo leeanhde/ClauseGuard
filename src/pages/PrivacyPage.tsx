@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { SITE_CONFIG } from '../config/site.ts';
 
 export function PrivacyPage() {
   useEffect(() => {
@@ -14,8 +15,9 @@ export function PrivacyPage() {
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Privacy Policy</h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            ClauseGuard (https://clauseguard.com), operated by [Your Full Legal Name], Independent
-            Individual Developer (Vietnam), is engineered from the ground up around a{' '}
+            {SITE_CONFIG.brandName} ({SITE_CONFIG.domain}), operated by{' '}
+            {SITE_CONFIG.operatorLegalName}, Independent Individual Developer (
+            {SITE_CONFIG.operatorCountry}), is engineered from the ground up around a{' '}
             <strong>Zero-Retention</strong> data architecture so your confidential client contracts
             never sit in a third-party database or cloud storage bucket.
           </p>
@@ -130,8 +132,8 @@ export function PrivacyPage() {
           </p>
           <p>
             To exercise your privacy rights, email{' '}
-            <a href="mailto:support@clauseguard.com" className="text-emerald-700 underline">
-              support@clauseguard.com
+            <a href={`mailto:${SITE_CONFIG.supportEmail}`} className="text-emerald-700 underline">
+              {SITE_CONFIG.supportEmail}
             </a>
             . We respond to all verified privacy requests within <strong>14 calendar days</strong>.
           </p>

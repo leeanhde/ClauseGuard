@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   Printer,
   RotateCcw,
   ShieldCheck,
@@ -15,7 +16,12 @@ import type {
 import { RiskScoreGauge } from './RiskScoreGauge.tsx';
 import { FindingCard } from './FindingCard.tsx';
 import { PaywallSection } from './PaywallSection.tsx';
+import { CopyButton } from './CopyButton.tsx';
 import { LEGAL_DISCLAIMER_TEXT } from './Footer.tsx';
+import {
+  buildCombinedNegotiationEmail,
+  buildRedlineTextDocument,
+} from '../utils/exportReport.ts';
 
 interface ResultsDashboardProps {
   record: StoredScanRecord;
@@ -31,8 +37,31 @@ export function ResultsDashboard({ record, onReset, onUnlocked }: ResultsDashboa
     ? unlockedFindings.length
     : (scan.free_finding ? 1 : 0) + scan.locked_teasers.length;
 
+  const combinedEmail = useMemo(() => {
+    if (!isUnlocked || !unlockedFindings) return '';
+    return buildCombinedNegotiationEmail(scan.contract_summary, unlockedFindings);
+  }, [isUnlocked, unlockedFindings, scan.contract_summary]);
+
   const handlePrintPdf = () => {
     window.print();
+  };
+
+  const handleDownloadRedlinesTxt = () => {
+    if (!unlockedFindings) return;
+    const content = buildRedlineTextDocument(
+      sourceLabel,
+      scan.contract_summary,
+      unlockedFindings
+    );
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'clauseguard-redlines-report.txt';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   if (!scan.is_valid_contract) {
@@ -109,21 +138,36 @@ export function ResultsDashboard({ record, onReset, onUnlocked }: ResultsDashboa
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {isUnlocked && (
-            <button
-              type="button"
-              onClick={handlePrintPdf}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-            >
-              <Printer className="w-4 h-4" aria-hidden="true" />
-              Download / Print PDF Report
-            </button>
+            <>
+              <CopyButton
+                text={combinedEmail}
+                label="Copy All-in-One Email"
+                ariaLabel="Copy combined negotiation email covering all unlocked findings"
+              />
+              <button
+                type="button"
+                onClick={handleDownloadRedlinesTxt}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                Redlines (.TXT)
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                Download / Print PDF Report
+              </button>
+            </>
           )}
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Scan Another Contract

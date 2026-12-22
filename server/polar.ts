@@ -120,7 +120,18 @@ export async function createPolarCheckoutSession(params: {
       ? process.env.POLAR_PRODUCT_ID_PACK3?.trim()
       : process.env.POLAR_PRODUCT_ID_SINGLE?.trim();
 
-  if (!productId) {
+  const isPlaceholderProduct =
+    !productId || productId === 'prod_single_9usd' || productId === 'prod_pack3_19usd';
+
+  if (isPlaceholderProduct) {
+    if (process.env.NODE_ENV !== 'production') {
+      const envName =
+        params.productType === 'pack3' ? 'POLAR_PRODUCT_ID_PACK3' : 'POLAR_PRODUCT_ID_SINGLE';
+      return {
+        dev_mode: true,
+        message: `${envName} is not configured yet in Settings > Secrets. Add your Polar Product ID for live checkout, or enter TESTUNLOCK below to test instant report unlocking.`,
+      };
+    }
     throw new Error(`Missing Polar product ID for plan "${params.productType}".`);
   }
 

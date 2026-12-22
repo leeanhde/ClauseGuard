@@ -81,10 +81,10 @@ export function Navbar({ onTriggerDemo }: NavbarProps) {
             Pricing
           </a>
           <Link
-            to="/clauses/uncapped-liability-freelance-contract"
+            to="/clauses"
             className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
           >
-            Liability Guide
+            Clause Guides
           </Link>
           <Link
             to="/privacy"
@@ -134,11 +134,11 @@ export function Navbar({ onTriggerDemo }: NavbarProps) {
               Pricing
             </a>
             <Link
-              to="/clauses/uncapped-liability-freelance-contract"
+              to="/clauses"
               onClick={() => setMobileMenuOpen(false)}
               className="py-2 px-2 rounded-md hover:bg-slate-50"
             >
-              Liability Guide
+              Clause Guides
             </Link>
             <Link
               to="/privacy"

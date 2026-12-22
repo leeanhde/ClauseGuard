@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage.tsx';
 import { TermsPage } from './pages/TermsPage.tsx';
 import { PrivacyPage } from './pages/PrivacyPage.tsx';
 import { RefundPage } from './pages/RefundPage.tsx';
+import { ClauseDirectoryPage } from './pages/ClauseDirectoryPage.tsx';
 import { ClauseGuidePage } from './pages/ClauseGuidePage.tsx';
 
 function ScrollToTop() {
@@ -37,6 +38,7 @@ export default function App() {
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/refund" element={<RefundPage />} />
+            <Route path="/clauses" element={<ClauseDirectoryPage />} />
             <Route path="/clauses/:slug" element={<ClauseGuidePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

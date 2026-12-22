@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { SITE_CONFIG } from '../config/site.ts';
 
 export function RefundPage() {
   useEffect(() => {
@@ -44,8 +45,11 @@ export function RefundPage() {
           <h2 className="text-lg font-bold text-slate-900">2. How to Request a Refund</h2>
           <p>
             Email{' '}
-            <a href="mailto:support@clauseguard.com" className="text-emerald-700 underline font-medium">
-              support@clauseguard.com
+            <a
+              href={`mailto:${SITE_CONFIG.supportEmail}`}
+              className="text-emerald-700 underline font-medium"
+            >
+              {SITE_CONFIG.supportEmail}
             </a>{' '}
             within 14 calendar days of your purchase with either:
           </p>

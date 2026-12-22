@@ -1,12 +1,19 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, ArrowRight, Mail, ShieldCheck } from 'lucide-react';
-import { getClauseGuideBySlug } from '../data/clauses.ts';
+import { getClauseGuideBySlug, getRelatedClauseGuides } from '../data/clauses.ts';
 import { CopyButton } from '../components/CopyButton.tsx';
+
+const SEVERITY_BADGE: Record<'HIGH' | 'MEDIUM' | 'LOW', string> = {
+  HIGH: 'text-red-800 bg-red-50 border-red-200',
+  MEDIUM: 'text-amber-800 bg-amber-50 border-amber-200',
+  LOW: 'text-blue-800 bg-blue-50 border-blue-200',
+};
 
 export function ClauseGuidePage() {
   const { slug } = useParams<{ slug: string }>();
   const guide = slug ? getClauseGuideBySlug(slug) : undefined;
+  const relatedGuides = slug ? getRelatedClauseGuides(slug, 3) : [];
 
   useEffect(() => {
     if (!guide) return;
@@ -57,15 +64,15 @@ export function ClauseGuidePage() {
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center space-y-4">
         <h1 className="text-2xl font-bold text-slate-900">Clause Guide Not Found</h1>
         <p className="text-sm text-slate-600">
-          We couldn&rsquo;t find a guide matching that URL. Explore our scanner or view our
-          Uncapped Liability guide.
+          We couldn&rsquo;t find a guide matching that URL. Explore all 24 freelance contract trap
+          guides or run our instant scanner.
         </p>
         <div className="flex items-center justify-center gap-3 pt-2">
           <Link
-            to="/clauses/uncapped-liability-freelance-contract"
+            to="/clauses"
             className="px-4 py-2 text-sm font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
           >
-            Read Uncapped Liability Guide
+            Browse All 24 Clause Guides
           </Link>
           <Link
             to="/"
@@ -87,7 +94,9 @@ export function ClauseGuidePage() {
           <span>ClauseGuard Scanner</span>
         </Link>
         <span className="mx-2" aria-hidden="true">/</span>
-        <span>Clause Guides</span>
+        <Link to="/clauses" className="hover:text-slate-900 transition-colors">
+          Clause Guides
+        </Link>
         <span className="mx-2" aria-hidden="true">/</span>
         <span className="text-slate-800">{guide.shortTitle}</span>
       </nav>
@@ -95,7 +104,11 @@ export function ClauseGuidePage() {
       {/* Article Header */}
       <header className="space-y-4">
         <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 font-medium">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 font-semibold text-red-800 bg-red-50 border border-red-200 rounded-md">
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 font-semibold border rounded-md ${
+              SEVERITY_BADGE[guide.severity]
+            }`}
+          >
             <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
             {guide.severity} Commercial Risk
           </span>
@@ -174,7 +187,7 @@ export function ClauseGuidePage() {
                 <CopyButton
                   text={guide.comparison.safeRedline}
                   label="Copy Safe Redline"
-                  ariaLabel="Copy freelancer-safe liability cap redline"
+                  ariaLabel={`Copy freelancer-safe redline for ${guide.shortTitle}`}
                 />
               </div>
               <h3 className="text-base font-bold text-slate-900">{guide.comparison.safeTitle}</h3>
@@ -196,7 +209,7 @@ export function ClauseGuidePage() {
 
       {/* Embedded Quick-Scanner CTA Box */}
       <section
-        aria-label="Scan your contract for liability traps"
+        aria-label={`Scan your contract for ${guide.shortTitle}`}
         className="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6"
       >
         <div className="space-y-2 max-w-xl">
@@ -204,7 +217,7 @@ export function ClauseGuidePage() {
             Zero File Storage &middot; Local Browser PII Redaction
           </p>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-            Check Your Contract for Uncapped Liability &amp; 23 Other Freelance Traps
+            Check Your Contract for {guide.shortTitle} &amp; 23 Other Freelance Traps
           </h2>
           <p className="text-sm text-slate-300 leading-relaxed">
             Upload your .PDF or .DOCX agreement in seconds. Free preview includes your 0&ndash;100
@@ -299,6 +312,35 @@ export function ClauseGuidePage() {
           ))}
         </div>
       </section>
+
+      {/* Related Clause Guides (Internal SEO Link Graph) */}
+      {relatedGuides.length > 0 && (
+        <section aria-labelledby="related-guides-heading" className="space-y-4 pt-4 border-t border-slate-200">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="related-guides-heading" className="text-lg sm:text-xl font-bold text-slate-900">
+              Related Freelance Contract Guides
+            </h2>
+            <Link
+              to="/clauses"
+              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap"
+            >
+              View All 24 Guides &rarr;
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {relatedGuides.map((rel) => (
+              <Link
+                key={rel.slug}
+                to={`/clauses/${rel.slug}`}
+                className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 space-y-1.5 transition-colors"
+              >
+                <div className="text-xs font-medium text-slate-500">{rel.category}</div>
+                <h3 className="text-sm font-bold text-slate-900 leading-snug">{rel.shortTitle}</h3>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

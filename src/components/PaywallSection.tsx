@@ -176,6 +176,17 @@ export function PaywallSection({
     return null;
   }
 
+  const highLocked = lockedTeasers.filter((t) => t.severity === 'HIGH').length;
+  const medLocked = lockedTeasers.filter((t) => t.severity === 'MEDIUM').length;
+  const lowLocked = lockedTeasers.filter((t) => t.severity === 'LOW').length;
+  const lockedBreakdown = [
+    highLocked > 0 ? `${highLocked} High` : null,
+    medLocked > 0 ? `${medLocked} Medium` : null,
+    lowLocked > 0 ? `${lowLocked} Low` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <section
       aria-label="Locked Contract Risk Findings"
@@ -185,11 +196,12 @@ export function PaywallSection({
       <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 border border-slate-800 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400">
+            <div className="inline-flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-400">
               <Lock className="w-4 h-4" aria-hidden="true" />
               <span>
                 {lockedTeasers.length} Additional Risk{' '}
                 {lockedTeasers.length === 1 ? 'Finding' : 'Findings'} Encrypted in Your Browser
+                {lockedBreakdown ? ` (${lockedBreakdown})` : ''}
               </span>
             </div>
             <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white text-balance">
@@ -197,8 +209,8 @@ export function PaywallSection({
             </h3>
             <p className="text-sm text-slate-300 leading-relaxed">
               Your full report is AES-256 encrypted right now. Unlock once to reveal every
-              highlighted clause, safe replacement wording, polite client email, and printable PDF
-              report. Zero recurring subscriptions.
+              highlighted clause, safe replacement wording, an All-in-One Client Negotiation Email,
+              downloadable Redlines (.TXT), and a printable PDF report. Zero subscriptions.
             </p>
           </div>
 
