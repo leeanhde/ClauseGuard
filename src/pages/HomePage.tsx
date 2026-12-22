@@ -10,8 +10,6 @@ import type {
 import { ContractScanner, type ScanRequestPayload } from '../components/ContractScanner.tsx';
 import { ResultsDashboard } from '../components/ResultsDashboard.tsx';
 import { PricingSection } from '../components/PricingSection.tsx';
-import { SAMPLE_TRAP_CONTRACT } from '../data/sampleContract.ts';
-import { redactPiiLocally } from '../utils/piiRedaction.ts';
 import { clearActiveScan, loadActiveScan, saveActiveScan } from '../utils/storage.ts';
 import { trackEvent } from '../utils/analytics.ts';
 
@@ -51,6 +49,7 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
   const [activeScan, setActiveScan] = useState<StoredScanRecord | null>(() => loadActiveScan());
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [demoPrefillNonce, setDemoPrefillNonce] = useState(0);
   const lastDemoNonceRef = useRef(demoTriggerNonce);
 
   useEffect(() => {
@@ -71,6 +70,15 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
         if (payload.turnstileToken) {
           formData.append('turnstileToken', payload.turnstileToken);
         }
+        if (payload.botChallengeToken) {
+          formData.append('botChallengeToken', payload.botChallengeToken);
+        }
+        if (payload.botChallengeSolution) {
+          formData.append('botChallengeSolution', payload.botChallengeSolution);
+        }
+        if (payload.website) {
+          formData.append('website', payload.website);
+        }
         res = await fetch('/api/scan', {
           method: 'POST',
           body: formData,
@@ -82,6 +90,9 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
           body: JSON.stringify({
             text: payload.text,
             turnstileToken: payload.turnstileToken,
+            botChallengeToken: payload.botChallengeToken,
+            botChallengeSolution: payload.botChallengeSolution,
+            website: payload.website,
           }),
         });
       }
@@ -114,14 +125,14 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
 
   const runOneClickDemo = useCallback(() => {
     trackEvent('demo_sample_clicked');
-    const redaction = redactPiiLocally(SAMPLE_TRAP_CONTRACT);
-    void executeScan({
-      text: redaction.redactedText,
-      sourceLabel: 'Sample Trap Contract (Demo)',
-      fileType: 'demo',
-      redactedCount: redaction.redactedCount,
+    clearActiveScan();
+    setActiveScan(null);
+    setScanError(null);
+    setDemoPrefillNonce((n) => n + 1);
+    requestAnimationFrame(() => {
+      document.getElementById('scanner')?.scrollIntoView({ behavior: 'smooth' });
     });
-  }, [executeScan]);
+  }, []);
 
   // Respond to navbar "Try 1-Click Demo" button clicks
   useEffect(() => {
@@ -131,7 +142,7 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
     }
   }, [demoTriggerNonce, runOneClickDemo]);
 
-  // Support /?demo=1 deep-link from other pages
+  // Support /?demo=1 deep-link from other pages without auto-calling /api/scan
   useEffect(() => {
     if (searchParams.get('demo') === '1') {
       const next = new URLSearchParams(searchParams);
@@ -219,15 +230,15 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
   return (
     <main>
       {/* Hero Section (Above the Fold) */}
-      <section className="pt-8 sm:pt-10 pb-10 px-4 sm:px-6 border-b border-slate-200 bg-white">
+      <section className="pt-8 sm:pt-10 pb-10 px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 transition-colors">
         <div className="max-w-5xl mx-auto text-center space-y-3.5 mb-6">
-          <p className="text-xs sm:text-sm font-semibold text-emerald-700">
+          <p className="text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400">
             Commercial Risk &amp; Deal-Terms Scanner for Freelancers &amp; Independent Contractors
           </p>
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 leading-[1.08] max-w-3xl mx-auto text-balance">
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.08] max-w-3xl mx-auto text-balance">
             Spot Freelance Contract Traps Before You Sign.
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
+          <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">
             Scan any Independent Contractor Agreement, MSA, or SOW (.PDF or .DOCX) in 30 seconds
             for payment traps, IP grabs, and uncapped liability. Pay per scan &mdash; zero
             subscriptions.
@@ -237,6 +248,7 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
         <ContractScanner
           isScanning={isScanning}
           scanError={scanError}
+          demoPrefillNonce={demoPrefillNonce}
           onScanSubmit={executeScan}
         />
       </section>
@@ -244,16 +256,16 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
       {/* 24-Point Commercial Risk Checklist Overview */}
       <section
         aria-labelledby="checklist-heading"
-        className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-b border-slate-200"
+        className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-b border-slate-200 dark:border-slate-800"
       >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div className="max-w-2xl space-y-2.5">
-            <p className="text-xs font-semibold text-slate-500">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               24 Commercial Risk Checkpoints &middot; Verbatim Quote Verification
             </p>
             <h2
               id="checklist-heading"
-              className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance"
+              className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 text-balance"
             >
               Built Specifically for How Independent Contractors Actually Lose Money.
             </h2>
@@ -261,7 +273,7 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
 
           <Link
             to="/clauses"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300 whitespace-nowrap"
           >
             <span>Browse All 24 Clause Guides</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -272,13 +284,17 @@ export function HomePage({ demoTriggerNonce }: HomePageProps) {
           {CHECKLIST_PILLARS.map((pillar) => (
             <div
               key={pillar.title}
-              className="bg-white border border-slate-200 rounded-xl p-6 space-y-2.5"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-2.5 transition-colors"
             >
-              <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                <span className="font-mono text-emerald-700 mr-2">{pillar.number}</span>{' '}
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50">
+                <span className="font-mono text-emerald-700 dark:text-emerald-400 mr-2">
+                  {pillar.number}
+                </span>{' '}
                 {pillar.title}
               </h3>
-              <p className="text-sm text-slate-600 leading-relaxed">{pillar.summary}</p>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {pillar.summary}
+              </p>
             </div>
           ))}
         </div>

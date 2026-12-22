@@ -8,6 +8,7 @@ import { PrivacyPage } from './pages/PrivacyPage.tsx';
 import { RefundPage } from './pages/RefundPage.tsx';
 import { ClauseDirectoryPage } from './pages/ClauseDirectoryPage.tsx';
 import { ClauseGuidePage } from './pages/ClauseGuidePage.tsx';
+import { useTheme } from './hooks/useTheme.ts';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -26,12 +27,17 @@ function ScrollToTop() {
 
 export default function App() {
   const [demoTriggerNonce, setDemoTriggerNonce] = useState(0);
+  const { theme, toggleTheme } = useTheme();
 
   return (
     <BrowserRouter>
       <ScrollToTop />
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-        <Navbar onTriggerDemo={() => setDemoTriggerNonce((n) => n + 1)} />
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
+        <Navbar
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onTriggerDemo={() => setDemoTriggerNonce((n) => n + 1)}
+        />
         <div className="flex-1">
           <Routes>
             <Route path="/" element={<HomePage demoTriggerNonce={demoTriggerNonce} />} />

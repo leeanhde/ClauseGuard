@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { SlidingWindowRateLimiter } from './rateLimit.ts';
 import { verifyPolarWebhookSignature } from './polarWebhook.ts';
+import {
+  BotChallengeGuard,
+  sanitizePaymentError,
+  sanitizeScanError,
+  solveProofOfWork,
+} from './botGuard.ts';
 
 test('SlidingWindowRateLimiter allows up to maxRequests then blocks with Retry-After until window expires', () => {
   const limiter = new SlidingWindowRateLimiter({ maxRequests: 2, windowMs: 60_000 });
@@ -74,4 +80,76 @@ test('verifyPolarWebhookSignature accepts valid Standard Webhooks HMAC-SHA256 si
     nowSeconds: nowSec + 400,
   });
   assert.equal(replayRes.valid, false);
+});
+
+test('BotChallengeGuard verifies valid single-use PoW challenge and blocks replay, tampering, and expiry', () => {
+  const guard = new BotChallengeGuard({
+    difficultyBits: 8,
+    ttlMs: 60_000,
+    signingKey: crypto.randomBytes(32),
+  });
+  const t0 = 1_765_000_000_000;
+  const challenge = guard.issue(t0);
+  const solution = solveProofOfWork(challenge.nonce, challenge.difficulty);
+
+  // Missing proof blocked
+  assert.equal(guard.verify(undefined, t0 + 1000).valid, false);
+
+  // Tampered token blocked
+  assert.equal(
+    guard.verify({ token: `${challenge.token}x`, solution }, t0 + 1000).valid,
+    false
+  );
+
+  // Expired challenge blocked
+  assert.equal(
+    guard.verify({ token: challenge.token, solution }, t0 + 120_000).valid,
+    false
+  );
+
+  // Valid single-use submission succeeds
+  assert.equal(
+    guard.verify({ token: challenge.token, solution }, t0 + 1000).valid,
+    true
+  );
+
+  // Replay of same single-use challenge blocked
+  assert.equal(
+    guard.verify({ token: challenge.token, solution }, t0 + 2000).valid,
+    false
+  );
+});
+
+test('sanitizeScanError and sanitizePaymentError never expose API keys, billing, or internal secrets', () => {
+  const sensitiveErrors = [
+    new Error('GEMINI_API_KEY is not configured on the server. Add a valid key in Settings > Secrets.'),
+    new Error('HTTP 402 prepayment credits depleted at aistudio.google.com'),
+    new Error('401 UNAUTHENTICATED ACCESS_TOKEN_TYPE_UNSUPPORTED AIzaFakeKey'),
+    new Error('429 RESOURCE_EXHAUSTED quota exceeded'),
+    new Error('Unexpected upstream stack: polar_oat_secret'),
+  ];
+
+  for (const err of sensitiveErrors) {
+    const res = sanitizeScanError(err);
+    const lower = res.error.toLowerCase();
+    assert.ok(!lower.includes('api key'), `Leaked api key: ${res.error}`);
+    assert.ok(!lower.includes('gemini'), `Leaked provider: ${res.error}`);
+    assert.ok(!lower.includes('prepayment'), `Leaked billing: ${res.error}`);
+    assert.ok(!lower.includes('settings > secrets'), `Leaked internal UI: ${res.error}`);
+    assert.ok(!lower.includes('aiza'), `Leaked key prefix: ${res.error}`);
+    assert.ok(!lower.includes('401') && !lower.includes('402') && !lower.includes('403'));
+  }
+
+  // Payment sanitizer keeps safe user messages and hides internal tokens
+  const safeMsg = sanitizePaymentError(
+    new Error('This license key is invalid or has no remaining scan credits.'),
+    'Fallback'
+  );
+  assert.equal(safeMsg, 'This license key is invalid or has no remaining scan credits.');
+
+  const hiddenMsg = sanitizePaymentError(
+    new Error('Polar checkout creation failed (401): invalid POLAR_ACCESS_TOKEN'),
+    'Checkout is temporarily unavailable. Please try again in a moment.'
+  );
+  assert.equal(hiddenMsg, 'Checkout is temporarily unavailable. Please try again in a moment.');
 });

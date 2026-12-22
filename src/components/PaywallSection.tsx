@@ -25,9 +25,9 @@ interface PaywallSectionProps {
 }
 
 const SEVERITY_BADGE: Record<Severity, string> = {
-  HIGH: 'bg-red-50 text-red-800 border-red-200',
-  MEDIUM: 'bg-amber-50 text-amber-800 border-amber-200',
-  LOW: 'bg-blue-50 text-blue-800 border-blue-200',
+  HIGH: 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/80',
+  MEDIUM: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80',
+  LOW: 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/80',
 };
 
 export function PaywallSection({
@@ -311,7 +311,7 @@ export function PaywallSection({
         {lockedTeasers.map((teaser, idx) => (
           <div
             key={`${teaser.category}-${teaser.severity}-${idx}`}
-            className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 select-none"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 select-none"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
@@ -322,27 +322,27 @@ export function PaywallSection({
                 >
                   {teaser.severity} Severity
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 font-medium bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
+                <span className="inline-flex items-center px-2 py-0.5 font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md">
                   {teaser.finding_type === 'missing_protection'
                     ? 'Missing Protection'
                     : 'Toxic Clause'}
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1 text-slate-400 font-medium">
+              <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500 font-medium">
                 <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                 Locked
               </span>
             </div>
 
-            <div className="text-sm font-semibold text-slate-900">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Finding #{idx + 2} &middot; {teaser.category}
             </div>
 
             {/* Intentionally synthetic blurred structural placeholders — real text is encrypted */}
             <div className="space-y-2 blur-[5px] opacity-60 pointer-events-none" aria-hidden="true">
-              <div className="h-3.5 bg-slate-200 rounded w-11/12" />
-              <div className="h-3.5 bg-slate-200 rounded w-9/12" />
-              <div className="h-12 bg-slate-100 border border-slate-200 rounded-lg w-full mt-2" />
+              <div className="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-11/12" />
+              <div className="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-9/12" />
+              <div className="h-12 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg w-full mt-2" />
             </div>
           </div>
         ))}
@@ -356,16 +356,16 @@ export function PaywallSection({
           aria-label="Polar Secure Checkout"
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-2xl overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
-              <div className="text-sm font-semibold text-slate-900">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Complete One-Time Checkout via Polar.sh
               </div>
               <button
                 type="button"
                 onClick={() => setEmbedCheckoutUrl(null)}
                 aria-label="Close checkout overlay"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -373,11 +373,11 @@ export function PaywallSection({
             <iframe
               src={embedCheckoutUrl}
               title="Polar Checkout"
-              className="w-full h-[640px] border-0"
+              className="w-full h-[640px] border-0 bg-white"
             />
             {pendingCheckoutId && (
-              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-600">
+              <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-600 dark:text-slate-400">
                   Finished paying? Click verify to decrypt your report immediately.
                 </span>
                 <button

@@ -11,26 +11,26 @@ const LEVEL_STYLES: Record<
 > = {
   CRITICAL: {
     stroke: '#DC2626',
-    badge: 'bg-red-50 text-red-800 border-red-200',
-    text: 'text-red-700',
+    badge: 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/80',
+    text: 'text-red-700 dark:text-red-400',
     label: 'Critical Risk',
   },
   HIGH: {
     stroke: '#DC2626',
-    badge: 'bg-red-50 text-red-800 border-red-200',
-    text: 'text-red-700',
+    badge: 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/80',
+    text: 'text-red-700 dark:text-red-400',
     label: 'High Risk',
   },
   MODERATE: {
     stroke: '#D97706',
-    badge: 'bg-amber-50 text-amber-800 border-amber-200',
-    text: 'text-amber-700',
+    badge: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80',
+    text: 'text-amber-700 dark:text-amber-400',
     label: 'Moderate Risk',
   },
   LOW: {
     stroke: '#059669',
-    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    text: 'text-emerald-700',
+    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80',
+    text: 'text-emerald-700 dark:text-emerald-400',
     label: 'Low Risk',
   },
 };
@@ -51,7 +51,7 @@ export function RiskScoreGauge({ score, riskLevel }: RiskScoreGaugeProps) {
             cy="64"
             r={radius}
             fill="none"
-            stroke="#E2E8F0"
+            className="stroke-slate-200 dark:stroke-slate-800"
             strokeWidth="10"
           />
           <circle
@@ -68,10 +68,10 @@ export function RiskScoreGauge({ score, riskLevel }: RiskScoreGaugeProps) {
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-3xl font-extrabold tracking-tight text-slate-900 font-mono tabular-nums">
+          <span className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50 font-mono tabular-nums">
             {clamped}
           </span>
-          <span className="text-[11px] font-medium text-slate-500">out of 100</span>
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">out of 100</span>
         </div>
       </div>
       <span

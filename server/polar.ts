@@ -222,9 +222,7 @@ export async function activatePolarLicenseKey(
   reportHash: string
 ): Promise<void> {
   if (!isPolarConfigured()) {
-    throw new Error(
-      'Polar License Key validation requires POLAR_ACCESS_TOKEN. In development mode, use TESTUNLOCK.'
-    );
+    throw new Error('License key verification is temporarily unavailable.');
   }
 
   const res = await fetch(`${POLAR_API_BASE}/v1/customer-portal/license-keys/activate`, {
@@ -241,8 +239,7 @@ export async function activatePolarLicenseKey(
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(
-      `License key activation failed (${res.status}). Confirm your key has remaining credits. ${errText}`
-    );
+    console.warn(`[ClauseGuard] Polar license activation failed (${res.status}): ${errText.slice(0, 200)}`);
+    throw new Error('This license key is invalid or has no remaining scan credits.');
   }
 }

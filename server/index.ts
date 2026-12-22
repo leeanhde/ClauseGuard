@@ -12,16 +12,22 @@ import {
 } from './polar.ts';
 import { SlidingWindowRateLimiter } from './rateLimit.ts';
 import { verifyPolarWebhookSignature } from './polarWebhook.ts';
+import {
+  BotChallengeGuard,
+  sanitizePaymentError,
+  sanitizeScanError,
+} from './botGuard.ts';
 import { ALL_CLAUSE_SLUGS } from '../src/data/clauseSlugs.ts';
 import type { LockedTeaser, ScanApiResponse, UnlockApiResponse } from '../shared/types.ts';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const MAX_TEXT_LENGTH = 250_000;
-const DEFAULT_SCAN_LIMIT = process.env.NODE_ENV === 'production' ? 20 : 120;
+const DEFAULT_SCAN_LIMIT = process.env.NODE_ENV === 'production' ? 10 : 40;
 const SCAN_LIMIT_PER_HOUR = Math.max(
   1,
   Number.parseInt(process.env.SCAN_RATE_LIMIT_PER_HOUR || '', 10) || DEFAULT_SCAN_LIMIT
 );
+const SCAN_BURST_LIMIT_5MIN = process.env.NODE_ENV === 'production' ? 3 : 10;
 
 // Strictly RAM-only upload handling — never writes uploaded files to disk
 const upload = multer({
@@ -110,10 +116,27 @@ export function createApiApp(): express.Express {
     })
   );
 
+  const scanBurstLimiter = new SlidingWindowRateLimiter({
+    maxRequests: SCAN_BURST_LIMIT_5MIN,
+    windowMs: 5 * 60 * 1000, // 5 minutes
+  });
+
   const scanRateLimiter = new SlidingWindowRateLimiter({
     maxRequests: SCAN_LIMIT_PER_HOUR,
     windowMs: 60 * 60 * 1000, // 1 hour
   });
+
+  const challengeRateLimiter = new SlidingWindowRateLimiter({
+    maxRequests: 20,
+    windowMs: 5 * 60 * 1000, // 5 minutes
+  });
+
+  const unlockRateLimiter = new SlidingWindowRateLimiter({
+    maxRequests: 15,
+    windowMs: 15 * 60 * 1000, // 15 minutes
+  });
+
+  const botChallengeGuard = new BotChallengeGuard();
 
   const resolvePublicBaseUrl = (req: Request): string => {
     const configured =
@@ -204,15 +227,34 @@ export function createApiApp(): express.Express {
   app.use('/api', express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
+    const turnstileEnabled = Boolean(
+      process.env.TURNSTILE_SECRET_KEY &&
+        process.env.TURNSTILE_SECRET_KEY !== '0x4AAAAAAA_xxx'
+    );
     res.json({
       status: 'ok',
       dev_mode: process.env.NODE_ENV !== 'production',
       polar_configured: isPolarConfigured(),
-      turnstile_enabled: Boolean(
-        process.env.TURNSTILE_SECRET_KEY &&
-          process.env.TURNSTILE_SECRET_KEY !== '0x4AAAAAAA_xxx'
-      ),
+      turnstile_enabled: turnstileEnabled,
+      bot_protection: turnstileEnabled ? 'turnstile' : 'proof_of_work',
     });
+  });
+
+  // Issues a short-lived signed Proof-of-Work challenge for the built-in human verification gate
+  app.get('/api/scan-challenge', (req: Request, res: Response) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const decision = challengeRateLimiter.check(clientIp);
+    if (!decision.allowed) {
+      res.set('Retry-After', String(decision.retryAfterSeconds));
+      res.status(429).json({
+        error: 'Too many verification requests. Please wait a minute and try again.',
+      });
+      return;
+    }
+
+    const challenge = botChallengeGuard.issue();
+    res.set('Cache-Control', 'no-store');
+    res.json(challenge);
   });
 
   app.post(
@@ -238,26 +280,77 @@ export function createApiApp(): express.Express {
     async (req: Request, res: Response) => {
       try {
         const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+
+        // 1. Silent honeypot check — catches simple form-filling bots immediately
+        const honeypot = typeof req.body?.website === 'string' ? req.body.website.trim() : '';
+        if (honeypot.length > 0) {
+          res.status(403).json({
+            error: 'Automated request blocked. Please complete the human verification check.',
+          });
+          return;
+        }
+
+        // 2. Dual-window rate limiting (short burst + hourly cap)
+        const burstDecision = scanBurstLimiter.check(clientIp);
+        if (!burstDecision.allowed) {
+          res.set('Retry-After', String(burstDecision.retryAfterSeconds));
+          res.status(429).json({
+            error: `Too many scans in a short period. Please wait ${Math.max(
+              1,
+              Math.ceil(burstDecision.retryAfterSeconds / 60)
+            )} minute(s) and try again.`,
+          });
+          return;
+        }
+
         const rateDecision = scanRateLimiter.check(clientIp);
         if (!rateDecision.allowed) {
           res.set('Retry-After', String(rateDecision.retryAfterSeconds));
           res.status(429).json({
-            error: `Too many scan requests from this IP. Please retry in ${Math.ceil(
+            error: `Hourly scan limit reached for this connection. Please retry in ${Math.ceil(
               rateDecision.retryAfterSeconds / 60
             )} minute(s).`,
           });
           return;
         }
 
-        const turnstileToken =
-          typeof req.body?.turnstileToken === 'string' ? req.body.turnstileToken : undefined;
+        // 3. Mandatory anti-bot verification:
+        //    - When Cloudflare Turnstile is configured, verify the Turnstile token.
+        //    - Otherwise, require a verified single-use signed Proof-of-Work challenge.
+        const turnstileConfigured = Boolean(
+          process.env.TURNSTILE_SECRET_KEY?.trim() &&
+            process.env.TURNSTILE_SECRET_KEY.trim() !== '0x4AAAAAAA_xxx'
+        );
 
-        const turnstileOk = await verifyTurnstile(turnstileToken, req.ip);
-        if (!turnstileOk) {
-          res.status(403).json({
-            error: 'Bot verification failed. Please complete the Turnstile check and retry.',
+        if (turnstileConfigured) {
+          const turnstileToken =
+            typeof req.body?.turnstileToken === 'string' ? req.body.turnstileToken : undefined;
+          const turnstileOk = await verifyTurnstile(turnstileToken, req.ip);
+          if (!turnstileOk) {
+            res.status(403).json({
+              error: 'Please complete the human verification check and try again.',
+            });
+            return;
+          }
+        } else {
+          const proofResult = botChallengeGuard.verify({
+            token:
+              typeof req.body?.botChallengeToken === 'string'
+                ? req.body.botChallengeToken
+                : undefined,
+            solution:
+              typeof req.body?.botChallengeSolution === 'string'
+                ? req.body.botChallengeSolution
+                : undefined,
           });
-          return;
+          if (!proofResult.valid) {
+            res.status(403).json({
+              error:
+                proofResult.reason ||
+                'Please complete the human verification check before scanning.',
+            });
+            return;
+          }
         }
 
         const uploadedFile = req.file;
@@ -364,50 +457,29 @@ export function createApiApp(): express.Express {
 
         res.json(response);
       } catch (err) {
-        const rawMessage =
-          err instanceof Error ? err.message : 'Unable to analyze the contract right now.';
-
-        let status = 500;
-        let message = rawMessage;
-
-        if (rawMessage.includes('GEMINI_API_KEY')) {
-          status = 503;
-          console.warn('[ClauseGuard] /api/scan skipped: GEMINI_API_KEY is not configured.');
-        } else if (
-          rawMessage.includes('402') ||
-          rawMessage.toLowerCase().includes('prepayment credits') ||
-          rawMessage.toLowerCase().includes('payment_required')
-        ) {
-          status = 402;
-          message =
-            'Your Gemini API prepayment credits are depleted (HTTP 402). Top up billing at https://aistudio.google.com/projects or select a funded API key in Settings > Secrets, then retry.';
-          console.warn('[ClauseGuard] /api/scan upstream billing required (402).');
-        } else if (
-          rawMessage.includes('401') ||
-          rawMessage.includes('403') ||
-          rawMessage.includes('API_KEY_INVALID') ||
-          rawMessage.includes('UNAUTHENTICATED')
-        ) {
-          status = rawMessage.includes('401') ? 401 : 403;
-          message =
-            'Gemini API key was rejected (HTTP 401/403). Please verify your GEMINI_API_KEY in Settings > Secrets (valid Google AI Studio keys start with "AIza...").';
-          console.warn(`[ClauseGuard] /api/scan upstream auth error (${status}).`);
-        } else if (rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
-          status = 429;
-          message =
-            'Gemini API rate limit or quota exceeded. Please retry in a moment or select a billing-enabled API key in Settings > Secrets.';
-          console.warn('[ClauseGuard] /api/scan upstream rate limit (429).');
+        const sanitized = sanitizeScanError(err);
+        if (sanitized.logLevel === 'warn') {
+          console.warn(`[ClauseGuard] /api/scan (${sanitized.status}): ${sanitized.internalReason}`);
         } else {
-          console.error('[ClauseGuard] /api/scan error:', err);
+          console.error('[ClauseGuard] /api/scan internal error:', err);
         }
-
-        res.status(status).json({ error: message });
+        res.status(sanitized.status).json({ error: sanitized.error });
       }
     }
   );
 
   app.post('/api/checkout', async (req: Request, res: Response) => {
     try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const decision = unlockRateLimiter.check(`checkout:${clientIp}`);
+      if (!decision.allowed) {
+        res.set('Retry-After', String(decision.retryAfterSeconds));
+        res.status(429).json({
+          error: 'Too many checkout attempts. Please wait a few minutes and try again.',
+        });
+        return;
+      }
+
       const productType = req.body?.product_type;
       const reportHash = req.body?.report_hash;
 
@@ -434,13 +506,26 @@ export function createApiApp(): express.Express {
       res.json(result);
     } catch (err) {
       console.error('[ClauseGuard] /api/checkout error:', err);
-      const message = err instanceof Error ? err.message : 'Failed to create checkout session.';
-      res.status(500).json({ error: message });
+      const message = sanitizePaymentError(
+        err,
+        'Checkout is temporarily unavailable. Please try again in a moment.'
+      );
+      res.status(503).json({ error: message });
     }
   });
 
   app.post('/api/unlock', async (req: Request, res: Response) => {
     try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const decision = unlockRateLimiter.check(`unlock:${clientIp}`);
+      if (!decision.allowed) {
+        res.set('Retry-After', String(decision.retryAfterSeconds));
+        res.status(429).json({
+          error: 'Too many unlock attempts. Please wait a few minutes and try again.',
+        });
+        return;
+      }
+
       const { encrypted_report, report_hash, polar_checkout_id, license_key } = req.body ?? {};
 
       if (typeof encrypted_report !== 'string' || !encrypted_report) {
@@ -477,14 +562,18 @@ export function createApiApp(): express.Express {
       res.json(payload);
     } catch (err) {
       console.error('[ClauseGuard] /api/unlock error:', err);
-      const message = err instanceof Error ? err.message : 'Unable to unlock this report.';
+      const message = sanitizePaymentError(
+        err,
+        'Unable to verify this unlock request right now. Please check your key or try again shortly.'
+      );
       res.status(400).json({ error: message });
     }
   });
 
   // Error handler for CORS / JSON parse errors on /api
   app.use('/api', (err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    res.status(400).json({ error: err.message || 'Invalid API request.' });
+    console.warn('[ClauseGuard] /api middleware error:', err.message);
+    res.status(400).json({ error: 'Invalid API request.' });
   });
 
   return app;

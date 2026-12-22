@@ -34,8 +34,8 @@ export function CopyButton({ text, label, ariaLabel, variant = 'default' }: Copy
 
   const baseStyles =
     variant === 'default'
-      ? 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 hover:border-slate-400'
-      : 'bg-slate-100 border border-transparent text-slate-700 hover:bg-slate-200';
+      ? 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
+      : 'bg-slate-100 dark:bg-slate-800 border border-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700';
 
   return (
     <button
@@ -44,18 +44,18 @@ export function CopyButton({ text, label, ariaLabel, variant = 'default' }: Copy
       aria-label={ariaLabel || label}
       className={`no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
         copied
-          ? 'bg-emerald-50 border border-emerald-300 text-emerald-800'
+          ? 'bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
           : baseStyles
       }`}
     >
       {copied ? (
         <>
-          <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span>Copied</span>
         </>
       ) : (
         <>
-          <Copy className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+          <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
           <span>{label}</span>
         </>
       )}
