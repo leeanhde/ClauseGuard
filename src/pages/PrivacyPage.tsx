@@ -66,8 +66,8 @@ export function PrivacyPage() {
           <p>We do not require accounts, passwords, or sign-ups. The only records retained are:</p>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
-              <strong className="text-slate-900 dark:text-slate-100">Polar Order &amp; License Metadata:</strong> Billing email, invoice/tax
-              records, order ID, and License Key activation count managed by Polar Software, Inc.
+              <strong className="text-slate-900 dark:text-slate-100">Polar Order Metadata:</strong> Billing email, invoice/tax
+              records and order ID managed by Polar Software, Inc.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-100">Cryptographic Anti-Replay Hashes:</strong> One-way SHA-256 report hashes
@@ -114,7 +114,7 @@ export function PrivacyPage() {
                 <tr>
                   <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-slate-100">Polar Software, Inc.</td>
                   <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">
-                    Merchant of Record, global tax compliance, checkout, and 3-Scan License Keys
+                    Merchant of Record, global tax compliance and checkout
                   </td>
                 </tr>
               </tbody>

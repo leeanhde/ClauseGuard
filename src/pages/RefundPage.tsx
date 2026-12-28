@@ -26,17 +26,13 @@ export function RefundPage() {
         <section className="space-y-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">1. What Is Covered</h2>
           <p>
-            Our <strong className="text-slate-900 dark:text-slate-100">14-Day 100% Money-Back Guarantee</strong> applies to both one-time plans:
+            Our <strong className="text-slate-900 dark:text-slate-100">14-Day 100% Money-Back Guarantee</strong> applies to every one-time purchase:
           </p>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
-              <strong className="text-slate-900 dark:text-slate-100">Single Full Unlock ($9 USD):</strong> Full 100% refund within 14 days of
+              <strong className="text-slate-900 dark:text-slate-100">Single Contract Unlock ($5 USD):</strong> Full 100% refund within 14 days of
               purchase if you are unsatisfied with the report quality, redlines, or negotiation
               emails, or if a scanned PDF parsed poorly.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-100">3-Scan Credit Pack ($19 USD):</strong> Full 100% refund within 14 days of
-              purchase if you are unsatisfied with the tool or experienced poor document parsing.
             </li>
           </ul>
         </section>
@@ -64,7 +60,7 @@ export function RefundPage() {
         </section>
 
         <section className="space-y-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">3. Processing Timeline &amp; License Keys</h2>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">3. Processing Timeline</h2>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong className="text-slate-900 dark:text-slate-100">Approval Speed:</strong> All eligible refund requests are reviewed and
@@ -75,10 +71,6 @@ export function RefundPage() {
               payment method via our Merchant of Record, <strong className="text-slate-900 dark:text-slate-100">Polar Software, Inc. (Polar.sh)</strong>,
               and typically appear on your statement within <strong className="text-slate-900 dark:text-slate-100">5&ndash;10 business days</strong>{' '}
               depending on your bank or card issuer.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-100">3-Scan License Key Deactivation:</strong> Upon refund of a 3-Scan Credit Pack,
-              any remaining unused License Key activations are deactivated.
             </li>
           </ul>
         </section>

@@ -56,7 +56,7 @@ export function TermsPage() {
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               Attempt to bypass paywall encryption, replay payment receipts or checkout identifiers
-              across multiple contracts, or abuse license key activations.
+              across multiple contracts, or share unlocked reports in a way that circumvents per-contract pricing.
             </li>
             <li>
               Submit prompt-injection payloads, automated scraping traffic, or abusive volumes
@@ -83,14 +83,9 @@ export function TermsPage() {
               Executive Summary, severity counts, and 1 full HIGH-severity finding unlocked.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-100">Single Full Unlock ($9 USD, one-time):</strong> Unlocks all findings,
+              <strong className="text-slate-900 dark:text-slate-100">Single Contract Unlock ($5 USD, one-time):</strong> Unlocks all findings,
               suggested redlines, client negotiation emails, and printable PDF export for one (1)
               analyzed document.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-100">3-Scan Credit Pack ($19 USD, one-time):</strong> Issues a Polar License Key
-              valid for three (3) full report unlocks across separate contracts, delivered via
-              email.
             </li>
           </ul>
           <p>
@@ -107,18 +102,8 @@ export function TermsPage() {
         </section>
 
         <section className="space-y-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">4. 3-Scan License Keys</h2>
-          <p>
-            License Keys issued with the $19 3-Scan Credit Pack remain valid until all three (3)
-            unlock credits have been redeemed. Each activation is cryptographically bound to the
-            specific report hash unlocked at the time of redemption. Unused activations are
-            deactivated if a full refund is granted.
-          </p>
-        </section>
-
-        <section className="space-y-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-            5. Document Ownership &amp; License to Generated Outputs
+            4. Document Ownership &amp; License to Generated Outputs
           </h2>
           <p>
             We claim <strong className="text-slate-900 dark:text-slate-100">zero ownership</strong> over any contract, agreement, or text you
@@ -136,7 +121,7 @@ export function TermsPage() {
 
         <section className="space-y-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-            6. &ldquo;AS-IS&rdquo; Disclaimer &amp; Limitation of Liability
+            5. &ldquo;AS-IS&rdquo; Disclaimer &amp; Limitation of Liability
           </h2>
           <p>
             ClauseGuard is provided on an &ldquo;AS IS&rdquo; and &ldquo;AS AVAILABLE&rdquo; basis
