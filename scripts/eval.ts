@@ -5,6 +5,7 @@
  *   bun run eval -- --mock       # no API calls: predictions = answer key (checks the pipeline only)
  *   bun run eval -- --only trap-03,clean-02
  *   bun run eval -- --concurrency 2
+ *   bun run eval -- --verify     # add the second verification pass (A4); compare with a run without it
  *   bun run eval -- --answer-key # rewrite eval/ANSWER_KEY.md for human review
  *
  * Prints catch rate, HIGH catch rate, false-alarm rate and misses. Writes per-case scores
@@ -18,6 +19,7 @@ import { EVAL_CASES, type EvalCase } from '../server/eval/dataset.ts';
 import { scoreCase, summarize, formatSummary, meetsThresholds, type CaseScore } from '../server/eval/score.ts';
 import { filterAndSortFindings } from '../server/filter.ts';
 import { analyzeContractWithGemini } from '../server/gemini.ts';
+import { UsageMeter, estimateCostUsd, pricingFromEnv } from '../server/usage.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
@@ -57,6 +59,8 @@ if (flag('--answer-key')) {
 }
 
 const mock = flag('--mock');
+const verify = flag('--verify');
+const meter = new UsageMeter();
 const only = option('--only')?.split(',').map((s) => s.trim());
 const concurrency = Math.max(1, Number.parseInt(option('--concurrency') || '3', 10) || 3);
 const cases = only ? EVAL_CASES.filter((c) => only.includes(c.id)) : EVAL_CASES;
@@ -64,7 +68,7 @@ const cases = only ? EVAL_CASES.filter((c) => only.includes(c.id)) : EVAL_CASES;
 async function runCase(c: EvalCase): Promise<CaseScore> {
   if (mock) return scoreCase(c, c.expected);
   try {
-    const raw = await analyzeContractWithGemini({ text: c.text });
+    const raw = await analyzeContractWithGemini({ text: c.text }, { verify, usage: meter });
     if (!raw.is_valid_contract) return scoreCase(c, []);
     const { findings } = filterAndSortFindings(raw.findings || [], c.text);
     return scoreCase(c, findings.map((f) => ({ risk_id: f.risk_id, severity: f.severity })));
@@ -89,11 +93,27 @@ async function worker() {
   }
 }
 
-console.log(`Running ${cases.length} cases${mock ? ' (mock)' : ''}...`);
+console.log(`Running ${cases.length} cases${mock ? ' (mock)' : ''}${verify ? ' with verify pass' : ''}...`);
 await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, worker));
 
 const summary = summarize(scores);
 console.log('\n' + formatSummary(summary));
+
+const usage = meter.totals();
+const perScan = {
+  calls: usage.calls / Math.max(1, cases.length),
+  inputTokens: Math.round(usage.inputTokens / Math.max(1, cases.length)),
+  outputTokens: Math.round(usage.outputTokens / Math.max(1, cases.length)),
+};
+const costPerScan = estimateCostUsd(perScan, pricingFromEnv());
+if (!mock) {
+  console.log(
+    `Per scan: ${perScan.calls.toFixed(2)} model calls, ${perScan.inputTokens} input + ${perScan.outputTokens} output tokens` +
+      (costPerScan === null
+        ? '  (set GEMINI_PRICE_INPUT_PER_M and GEMINI_PRICE_OUTPUT_PER_M to see $)'
+        : `  = $${costPerScan.toFixed(4)}${costPerScan > 0.1 ? '  ABOVE $0.10 LIMIT' : ''}`)
+  );
+}
 
 if (!mock) {
   const dir = path.join(root, 'eval', 'results');
@@ -101,7 +121,7 @@ if (!mock) {
   const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
   fs.writeFileSync(
     file,
-    JSON.stringify({ model: process.env.GEMINI_MODEL || 'default', summary, scores }, null, 2)
+    JSON.stringify({ model: process.env.GEMINI_MODEL || 'default', verify, summary, perScan, costPerScan, scores }, null, 2)
   );
   console.log(`\nSaved ${path.relative(root, file)}`);
 }
