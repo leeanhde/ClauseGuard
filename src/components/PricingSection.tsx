@@ -25,7 +25,7 @@ export function PricingSection({ onStartScan, onRunDemo }: PricingSectionProps) 
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch max-w-4xl">
         {/* Card 1: Free Preview */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 flex flex-col justify-between gap-6 transition-colors">
           <div className="space-y-4">
@@ -72,12 +72,12 @@ export function PricingSection({ onStartScan, onRunDemo }: PricingSectionProps) 
         <div className="bg-slate-900 dark:bg-slate-900 text-white border border-slate-900 dark:border-emerald-500/60 rounded-2xl p-7 flex flex-col justify-between gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-emerald-400">Most Popular &middot; Single Deal</p>
+              <p className="text-xs font-semibold text-emerald-400">Per Contract</p>
             </div>
             <h3 className="text-lg font-bold text-white">Single Full Report</h3>
             <div className="flex items-baseline gap-1.5">
               <span className="text-4xl font-extrabold tracking-tight text-white font-mono tabular-nums">
-                $9
+                $5
               </span>
               <span className="text-xs text-slate-300">USD one-time</span>
             </div>
@@ -110,47 +110,6 @@ export function PricingSection({ onStartScan, onRunDemo }: PricingSectionProps) 
           </button>
         </div>
 
-        {/* Card 3: 3-Scan Credit Pack */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 flex flex-col justify-between gap-6 transition-colors">
-          <div className="space-y-4">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Save 30% &middot; Active Freelancers</p>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-50">3-Scan Credit Pack</h3>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-                $19
-              </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">USD one-time ($6.33/scan)</span>
-            </div>
-            <ul className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Polar License Key valid for 3 full contract unlocks</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Delivered instantly via email &mdash; never expires</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Redeem across separate MSAs, SOWs, or NDAs anytime</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Full redlines, negotiation emails &amp; printable PDFs</span>
-              </li>
-            </ul>
-          </div>
-
-          <button
-            type="button"
-            onClick={onStartScan}
-            className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white rounded-lg transition-colors cursor-pointer"
-          >
-            Scan &amp; Unlock with 3-Pack
-          </button>
-        </div>
       </div>
 
       {/* Guarantee & Merchant of Record Trust Line */}

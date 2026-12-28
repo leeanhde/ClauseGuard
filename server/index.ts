@@ -484,8 +484,9 @@ export function createApiApp(): express.Express {
       const productType = req.body?.product_type;
       const reportHash = req.body?.report_hash;
 
-      if (productType !== 'single' && productType !== 'pack3') {
-        res.status(400).json({ error: 'product_type must be "single" or "pack3".' });
+      // Only the $5 single-contract unlock is sold. The 3-scan pack is hidden (PLAN.md A5).
+      if (productType !== 'single') {
+        res.status(400).json({ error: 'product_type must be "single".' });
         return;
       }
       if (typeof reportHash !== 'string' || !/^[0-9a-f]{64}$/i.test(reportHash)) {
@@ -548,12 +549,13 @@ export function createApiApp(): express.Express {
       } else if (trimmedCheckoutId) {
         await verifyPolarCheckoutForReport(trimmedCheckoutId, report_hash);
         method = 'polar_checkout';
-      } else if (trimmedKey) {
+      } else if (trimmedKey && process.env.ENABLE_LICENSE_KEYS === 'true') {
+        // License keys belong to the hidden 3-scan pack; kept behind a flag for a later relaunch.
         await activatePolarLicenseKey(trimmedKey, report_hash);
         method = 'license_key';
       } else {
         res.status(400).json({
-          error: 'Provide a valid Polar checkout ID or 3-Scan License Key to unlock this report.',
+          error: 'Provide a valid Polar checkout ID to unlock this report.',
         });
         return;
       }
