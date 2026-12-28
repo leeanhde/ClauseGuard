@@ -14,6 +14,7 @@ import { SlidingWindowRateLimiter } from './rateLimit.ts';
 import { verifyPolarWebhookSignature } from './polarWebhook.ts';
 import {
   BotChallengeGuard,
+  createNonceStore,
   sanitizePaymentError,
   sanitizeScanError,
 } from './botGuard.ts';
@@ -136,7 +137,7 @@ export function createApiApp(): express.Express {
     windowMs: 15 * 60 * 1000, // 15 minutes
   });
 
-  const botChallengeGuard = new BotChallengeGuard();
+  const botChallengeGuard = new BotChallengeGuard({ nonceStore: createNonceStore() });
 
   const resolvePublicBaseUrl = (req: Request): string => {
     const configured =
@@ -333,7 +334,7 @@ export function createApiApp(): express.Express {
             return;
           }
         } else {
-          const proofResult = botChallengeGuard.verify({
+          const proofResult = await botChallengeGuard.verify({
             token:
               typeof req.body?.botChallengeToken === 'string'
                 ? req.body.botChallengeToken

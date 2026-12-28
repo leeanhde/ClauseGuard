@@ -82,7 +82,7 @@ test('verifyPolarWebhookSignature accepts valid Standard Webhooks HMAC-SHA256 si
   assert.equal(replayRes.valid, false);
 });
 
-test('BotChallengeGuard verifies valid single-use PoW challenge and blocks replay, tampering, and expiry', () => {
+test('BotChallengeGuard verifies valid single-use PoW challenge and blocks replay, tampering, and expiry', async () => {
   const guard = new BotChallengeGuard({
     difficultyBits: 8,
     ttlMs: 60_000,
@@ -93,29 +93,29 @@ test('BotChallengeGuard verifies valid single-use PoW challenge and blocks repla
   const solution = solveProofOfWork(challenge.nonce, challenge.difficulty);
 
   // Missing proof blocked
-  assert.equal(guard.verify(undefined, t0 + 1000).valid, false);
+  assert.equal((await guard.verify(undefined, t0 + 1000)).valid, false);
 
   // Tampered token blocked
   assert.equal(
-    guard.verify({ token: `${challenge.token}x`, solution }, t0 + 1000).valid,
+    (await guard.verify({ token: `${challenge.token}x`, solution }, t0 + 1000)).valid,
     false
   );
 
   // Expired challenge blocked
   assert.equal(
-    guard.verify({ token: challenge.token, solution }, t0 + 120_000).valid,
+    (await guard.verify({ token: challenge.token, solution }, t0 + 120_000)).valid,
     false
   );
 
   // Valid single-use submission succeeds
   assert.equal(
-    guard.verify({ token: challenge.token, solution }, t0 + 1000).valid,
+    (await guard.verify({ token: challenge.token, solution }, t0 + 1000)).valid,
     true
   );
 
   // Replay of same single-use challenge blocked
   assert.equal(
-    guard.verify({ token: challenge.token, solution }, t0 + 2000).valid,
+    (await guard.verify({ token: challenge.token, solution }, t0 + 2000)).valid,
     false
   );
 });
