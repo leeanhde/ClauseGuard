@@ -1,12 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  KeyRound,
-  Lock,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
 import type {
   CheckoutApiResponse,
   Finding,
@@ -37,10 +30,11 @@ export function PaywallSection({
   encryptedReport,
   onUnlocked,
 }: PaywallSectionProps) {
-  const [showLicenseInput, setShowLicenseInput] = useState(false);
+  // Code input is only for local/preview testing (TESTUNLOCK); license keys are not sold (PLAN.md A5).
+  const [showDevCodeInput, setShowDevCodeInput] = useState(false);
   const [licenseKey, setLicenseKey] = useState('');
   const [unlockLoading, setUnlockLoading] = useState(false);
-  const [checkoutLoading, setCheckoutLoading] = useState<'single' | 'pack3' | null>(null);
+  const [checkoutLoading, setCheckoutLoading] = useState<'single' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [devInfoMsg, setDevInfoMsg] = useState<string | null>(null);
   const [embedCheckoutUrl, setEmbedCheckoutUrl] = useState<string | null>(null);
@@ -71,7 +65,7 @@ export function PaywallSection({
     return () => window.removeEventListener('message', handleMessage);
   }, [embedCheckoutUrl, pendingCheckoutId]);
 
-  const handleCheckout = async (planType: 'single' | 'pack3') => {
+  const handleCheckout = async (planType: 'single') => {
     setErrorMsg(null);
     setDevInfoMsg(null);
     setCheckoutLoading(planType);
@@ -94,7 +88,7 @@ export function PaywallSection({
           data.message ||
             'Preview mode detected: Polar credentials are not configured yet. Enter TESTUNLOCK below to test instant decryption.'
         );
-        setShowLicenseInput(true);
+        setShowDevCodeInput(true);
         return;
       }
 
@@ -142,7 +136,7 @@ export function PaywallSection({
     e.preventDefault();
     const cleaned = licenseKey.trim();
     if (!cleaned) {
-      setErrorMsg('Please enter your 3-Scan License Key.');
+      setErrorMsg('Please enter the test unlock code.');
       return;
     }
 
@@ -161,12 +155,12 @@ export function PaywallSection({
       });
       const data = (await res.json()) as UnlockApiResponse & { error?: string };
       if (!res.ok) {
-        throw new Error(data.error || 'Invalid or expired license key.');
+        throw new Error(data.error || 'Invalid unlock code.');
       }
       trackEvent('report_unlocked', { method: data.method });
       onUnlocked(data.findings, data.method);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not redeem license key.');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not unlock with this code.');
     } finally {
       setUnlockLoading(false);
     }
@@ -223,57 +217,35 @@ export function PaywallSection({
             >
               {checkoutLoading === 'single'
                 ? 'Opening Polar Checkout...'
-                : `Unlock All ${totalFindingsCount} Findings, Redlines & Emails — $9 One-Time`}
-            </button>
-            <button
-              type="button"
-              disabled={checkoutLoading !== null}
-              onClick={() => handleCheckout('pack3')}
-              className="w-full px-5 py-3 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              {checkoutLoading === 'pack3'
-                ? 'Opening Polar Checkout...'
-                : 'Save 30%: Get 3-Scan Pack — $19 (Email License Key)'}
+                : `Unlock All ${totalFindingsCount} Findings, Redlines & Emails — $5 One-Time`}
             </button>
           </div>
         </div>
 
-        {/* Collapsible License Key Redemption */}
+        {/* Test-only unlock code, shown when the server reports Polar is not configured */}
         <div className="pt-4 border-t border-slate-800 space-y-3">
-          <button
-            type="button"
-            onClick={() => setShowLicenseInput((prev) => !prev)}
-            aria-expanded={showLicenseInput}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-            <span>Already have a 3-Scan License Key? Redeem here</span>
-            {showLicenseInput ? (
-              <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-          </button>
-
-          {showLicenseInput && (
+          {showDevCodeInput && (
             <form onSubmit={handleRedeemKey} className="flex flex-col sm:flex-row gap-2.5 max-w-xl">
-              <label htmlFor="license-key-input" className="sr-only">
-                License Key
+              <label htmlFor="dev-unlock-code" className="sr-only">
+                Test unlock code
               </label>
-              <input
-                id="license-key-input"
-                type="text"
-                value={licenseKey}
-                onChange={(e) => setLicenseKey(e.target.value)}
-                placeholder="Enter Polar License Key (or TESTUNLOCK in dev)"
-                className="flex-1 px-3.5 py-2.5 text-sm font-mono bg-slate-950 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
-              />
+              <div className="relative flex-1">
+                <KeyRound className="w-3.5 h-3.5 text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  id="dev-unlock-code"
+                  type="text"
+                  value={licenseKey}
+                  onChange={(e) => setLicenseKey(e.target.value)}
+                  placeholder="Test unlock code (TESTUNLOCK)"
+                  className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono bg-slate-950 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={unlockLoading}
                 className="px-5 py-2.5 text-sm font-semibold bg-white text-slate-950 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
-                {unlockLoading ? 'Verifying...' : 'Redeem & Unlock'}
+                {unlockLoading ? 'Verifying...' : 'Unlock'}
               </button>
             </form>
           )}
