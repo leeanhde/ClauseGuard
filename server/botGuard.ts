@@ -200,6 +200,16 @@ export function sanitizeScanError(err: unknown): SanitizedErrorResponse {
   const rawMessage = err instanceof Error ? err.message : String(err ?? '');
   const lower = rawMessage.toLowerCase();
 
+  if (err instanceof Error && err.name === 'ScanOutputTruncatedError') {
+    return {
+      status: 502,
+      error:
+        'This contract is too long to analyze in one pass. Please split it into smaller sections (for example, payment and IP clauses separately) and scan each part.',
+      logLevel: 'warn',
+      internalReason: `Model output truncated after retry: ${rawMessage.slice(0, 200)}`,
+    };
+  }
+
   if (
     rawMessage.includes('GEMINI_API_KEY') ||
     rawMessage.includes('402') ||
