@@ -23,17 +23,124 @@ const DEFAULT_DIFFICULTY_BITS = 14; // ~16k SHA-256 hashes (~60-150ms in browser
 const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_TRACKED_NONCES = 10_000;
 
-let fallbackSigningKey: Buffer | null = null;
+let devFallbackSigningKey: Buffer | null = null;
 
+/**
+ * Derives the HMAC key from REPORT_SECRET_KEY, the secret that is actually configured in
+ * .env / Cloud Run. (The old code read REPORT_ENCRYPTION_SECRET, which is never set, so every
+ * instance silently used its own random key and challenges failed across instances.)
+ */
 function getSigningKey(): Buffer {
-  const configured = process.env.REPORT_ENCRYPTION_SECRET?.trim();
-  if (configured && configured.length >= 16) {
-    return crypto.createHash('sha256').update(`botguard:${configured}`, 'utf8').digest();
+  const configured = process.env.REPORT_SECRET_KEY?.trim();
+  if (configured && /^[0-9a-fA-F]{64}$/.test(configured)) {
+    return crypto.createHmac('sha256', Buffer.from(configured, 'hex')).update('botguard:v1', 'utf8').digest();
   }
-  if (!fallbackSigningKey) {
-    fallbackSigningKey = crypto.randomBytes(32);
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('REPORT_SECRET_KEY must be configured as a 64-character hex string in production.');
   }
-  return fallbackSigningKey;
+  if (!devFallbackSigningKey) {
+    devFallbackSigningKey = crypto.randomBytes(32);
+  }
+  return devFallbackSigningKey;
+}
+
+/** Records used challenge nonces. `claim` returns false if the nonce was already used. */
+export interface NonceStore {
+  claim(nonce: string, expiresAt: number, now?: number): Promise<boolean>;
+}
+
+export class InMemoryNonceStore implements NonceStore {
+  private readonly used = new Map<string, number>();
+
+  async claim(nonce: string, expiresAt: number, now = Date.now()): Promise<boolean> {
+    for (const [n, exp] of this.used) {
+      if (exp <= now) this.used.delete(n);
+    }
+    if (this.used.has(nonce)) return false;
+    this.used.set(nonce, expiresAt);
+    if (this.used.size > MAX_TRACKED_NONCES) {
+      const oldestKey = this.used.keys().next().value;
+      if (oldestKey) this.used.delete(oldestKey);
+    }
+    return true;
+  }
+}
+
+async function getGcpMetadataToken(): Promise<string | null> {
+  try {
+    const res = await fetch(
+      'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
+      { headers: { 'Metadata-Flavor': 'Google' }, signal: AbortSignal.timeout(1200) }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { access_token?: string };
+    return data.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shared nonce store backed by Firestore (same project as the checkout anti-replay records).
+ * Creating a document with an explicit documentId is atomic: a second create returns 409.
+ * Add a Firestore TTL policy on bot_nonces.expires_at so old nonces are deleted automatically.
+ *
+ * If Firestore is unreachable, it falls back to this instance's memory so scans keep working;
+ * replay protection is then per-instance until Firestore is back (logged as a warning).
+ */
+export class FirestoreNonceStore implements NonceStore {
+  private readonly projectId: string;
+  private readonly getAccessToken: () => Promise<string | null>;
+  private readonly fetchImpl: typeof fetch;
+  private readonly fallback = new InMemoryNonceStore();
+
+  constructor(options: {
+    projectId: string;
+    getAccessToken?: () => Promise<string | null>;
+    fetchImpl?: typeof fetch;
+  }) {
+    this.projectId = options.projectId;
+    this.getAccessToken = options.getAccessToken ?? getGcpMetadataToken;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  async claim(nonce: string, expiresAt: number, now = Date.now()): Promise<boolean> {
+    if (!/^[0-9a-f]{1,64}$/i.test(nonce)) return false;
+    try {
+      const token = await this.getAccessToken();
+      if (!token) throw new Error('no GCP access token');
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        this.projectId
+      )}/databases/(default)/documents/bot_nonces?documentId=${nonce}`;
+      const res = await this.fetchImpl(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fields: { expires_at: { timestampValue: new Date(expiresAt).toISOString() } },
+        }),
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.status === 409) return false;
+      if (!res.ok) throw new Error(`Firestore responded ${res.status}`);
+      // Mirror locally so a replay on this instance is caught even if Firestore later fails.
+      await this.fallback.claim(nonce, expiresAt, now);
+      return true;
+    } catch (err) {
+      console.warn(
+        `[ClauseGuard] Shared nonce store unavailable, using instance memory: ${err instanceof Error ? err.message : 'unknown'}`
+      );
+      return this.fallback.claim(nonce, expiresAt, now);
+    }
+  }
+}
+
+/** Firestore when GCP_PROJECT_ID is configured (Cloud Run), otherwise in-memory (local dev). */
+export function createNonceStore(): NonceStore {
+  const projectId = process.env.GCP_PROJECT_ID?.trim();
+  if (projectId && projectId !== 'your_gcp_project_id') {
+    return new FirestoreNonceStore({ projectId });
+  }
+  return new InMemoryNonceStore();
 }
 
 export function hasLeadingZeroBits(digest: Buffer, difficultyBits: number): boolean {
@@ -65,15 +172,21 @@ export function solveProofOfWork(nonce: string, difficultyBits: number): string 
 }
 
 export class BotChallengeGuard {
-  private readonly usedNonces = new Map<string, number>();
   private readonly difficultyBits: number;
   private readonly ttlMs: number;
   private readonly signingKeyOverride?: Buffer;
+  private readonly nonceStore: NonceStore;
 
-  constructor(options?: { difficultyBits?: number; ttlMs?: number; signingKey?: Buffer }) {
+  constructor(options?: {
+    difficultyBits?: number;
+    ttlMs?: number;
+    signingKey?: Buffer;
+    nonceStore?: NonceStore;
+  }) {
     this.difficultyBits = options?.difficultyBits ?? DEFAULT_DIFFICULTY_BITS;
     this.ttlMs = options?.ttlMs ?? CHALLENGE_TTL_MS;
     this.signingKeyOverride = options?.signingKey;
+    this.nonceStore = options?.nonceStore ?? new InMemoryNonceStore();
   }
 
   private getKey(): Buffer {
@@ -97,10 +210,10 @@ export class BotChallengeGuard {
     };
   }
 
-  verify(
+  async verify(
     submission: Partial<BotProofSubmission> | undefined,
     now = Date.now()
-  ): { valid: boolean; reason?: string } {
+  ): Promise<{ valid: boolean; reason?: string }> {
     const token = typeof submission?.token === 'string' ? submission.token.trim() : '';
     const solution = typeof submission?.solution === 'string' ? submission.solution.trim() : '';
 
@@ -158,14 +271,6 @@ export class BotChallengeGuard {
       };
     }
 
-    this.pruneExpired(now);
-    if (this.usedNonces.has(nonce)) {
-      return {
-        valid: false,
-        reason: 'Verification token was already used. Please verify again to run a new scan.',
-      };
-    }
-
     const digest = crypto.createHash('sha256').update(`${nonce}:${solution}`, 'utf8').digest();
     if (!hasLeadingZeroBits(digest, difficulty)) {
       return {
@@ -174,21 +279,15 @@ export class BotChallengeGuard {
       };
     }
 
-    this.usedNonces.set(nonce, expiresAt);
-    if (this.usedNonces.size > MAX_TRACKED_NONCES) {
-      const oldestKey = this.usedNonces.keys().next().value;
-      if (oldestKey) this.usedNonces.delete(oldestKey);
+    // Claim last, so failed attempts do not burn the nonce.
+    if (!(await this.nonceStore.claim(nonce, expiresAt, now))) {
+      return {
+        valid: false,
+        reason: 'Verification token was already used. Please verify again to run a new scan.',
+      };
     }
 
     return { valid: true };
-  }
-
-  private pruneExpired(now: number): void {
-    for (const [nonce, exp] of this.usedNonces.entries()) {
-      if (exp <= now) {
-        this.usedNonces.delete(nonce);
-      }
-    }
   }
 }
 
