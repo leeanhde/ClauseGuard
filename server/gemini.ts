@@ -121,6 +121,39 @@ export const SCAN_RESPONSE_SCHEMA = {
   required: ['is_valid_contract', 'rejection_reason', 'contract_summary', 'findings'],
 };
 
+export const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
+const RETRY_MAX_OUTPUT_TOKENS_CAP = 65536;
+
+/** Raised when the model output was cut off (or unparseable) twice in a row. */
+export class ScanOutputTruncatedError extends Error {
+  constructor(message = 'Model output was truncated or malformed after one retry.') {
+    super(message);
+    this.name = 'ScanOutputTruncatedError';
+  }
+}
+
+/** Internal marker for a single truncated/malformed attempt (triggers one retry). */
+class TruncatedAttemptError extends Error {}
+
+type InteractionInput =
+  | string
+  | Array<
+      | { type: 'document'; mime_type: string; data: string }
+      | { type: 'text'; text: string }
+    >;
+
+/** Minimal surface of the GoogleGenAI client we use, so tests can inject a fake. */
+export interface InteractionsClient {
+  interactions: {
+    create: (params: any) => Promise<{ status?: string; output_text?: string }>;
+  };
+}
+
+function resolveMaxOutputTokens(): number {
+  const raw = Number.parseInt(process.env.GEMINI_MAX_OUTPUT_TOKENS || '', 10);
+  return Number.isFinite(raw) && raw >= 1024 ? raw : DEFAULT_MAX_OUTPUT_TOKENS;
+}
+
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
 
@@ -156,53 +189,95 @@ function isModelNotFoundError(err: unknown): boolean {
   );
 }
 
-async function runInteractionWithModel(
-  ai: GoogleGenAI,
-  model: string,
-  input:
-    | string
-    | Array<
-        | { type: 'document'; mime_type: string; data: string }
-        | { type: 'text'; text: string }
-      >
-): Promise<RawGeminiScanResult> {
-  const interaction = await ai.interactions.create({
-    model,
-    input,
-    system_instruction: SYSTEM_INSTRUCTION,
-    store: false,
-    generation_config: {
-      max_output_tokens: 4096,
-    },
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: SCAN_RESPONSE_SCHEMA,
-    },
-  });
+/**
+ * Parses one interaction result. Throws TruncatedAttemptError when the model stopped early
+ * (status incomplete / budget exceeded) or returned JSON that is cut off or missing required keys.
+ */
+export function parseScanOutput(interaction: {
+  status?: string;
+  output_text?: string;
+}): RawGeminiScanResult {
+  if (interaction.status === 'incomplete' || interaction.status === 'budget_exceeded') {
+    throw new TruncatedAttemptError(`Interaction stopped early with status "${interaction.status}".`);
+  }
 
   const rawJson = interaction.output_text?.trim();
   if (!rawJson) {
     throw new Error('Gemini returned an empty response while analyzing the document.');
   }
 
-  return JSON.parse(rawJson) as RawGeminiScanResult;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new TruncatedAttemptError('Model output is not valid JSON (likely truncated).');
+  }
+
+  const obj = parsed as Partial<RawGeminiScanResult> | null;
+  if (
+    !obj ||
+    typeof obj !== 'object' ||
+    typeof obj.is_valid_contract !== 'boolean' ||
+    !Array.isArray(obj.findings) ||
+    !obj.contract_summary ||
+    typeof obj.contract_summary !== 'object'
+  ) {
+    throw new TruncatedAttemptError('Model output JSON is missing required keys.');
+  }
+
+  return obj as RawGeminiScanResult;
 }
 
-export async function analyzeContractWithGemini(params: {
-  text?: string;
-  pdfBuffer?: Buffer;
-}): Promise<RawGeminiScanResult> {
-  const ai = getAiClient();
+async function runInteractionWithModel(
+  ai: InteractionsClient,
+  model: string,
+  input: InteractionInput
+): Promise<RawGeminiScanResult> {
+  const firstBudget = resolveMaxOutputTokens();
+  const budgets = [firstBudget, Math.min(firstBudget * 2, RETRY_MAX_OUTPUT_TOKENS_CAP)];
+
+  for (let attempt = 0; attempt < budgets.length; attempt++) {
+    const interaction = await ai.interactions.create({
+      model,
+      input,
+      system_instruction: SYSTEM_INSTRUCTION,
+      store: false,
+      generation_config: {
+        max_output_tokens: budgets[attempt],
+      },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: SCAN_RESPONSE_SCHEMA,
+      },
+    });
+
+    try {
+      return parseScanOutput(interaction);
+    } catch (err) {
+      if (!(err instanceof TruncatedAttemptError)) throw err;
+      // Log only metadata, never contract content or model output.
+      console.warn(
+        `[ClauseGuard] Scan output truncated/malformed (attempt ${attempt + 1}/${budgets.length}, max_output_tokens=${budgets[attempt]}): ${err.message}`
+      );
+    }
+  }
+
+  throw new ScanOutputTruncatedError();
+}
+
+export async function analyzeContractWithGemini(
+  params: {
+    text?: string;
+    pdfBuffer?: Buffer;
+  },
+  deps?: { client?: InteractionsClient }
+): Promise<RawGeminiScanResult> {
+  const ai: InteractionsClient = deps?.client ?? (getAiClient() as unknown as InteractionsClient);
   const configuredModel = process.env.GEMINI_MODEL?.trim();
   const primaryModel = configuredModel || 'gemini-3.1-flash-lite';
 
-  let input:
-    | string
-    | Array<
-        | { type: 'document'; mime_type: string; data: string }
-        | { type: 'text'; text: string }
-      >;
+  let input: InteractionInput;
 
   if (params.pdfBuffer && params.pdfBuffer.length > 0) {
     input = [
